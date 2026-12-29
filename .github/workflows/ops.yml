@@ -1,0 +1,54 @@
+name: ops
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "target"
+        type: choice
+        default: micro
+        options:
+          - micro
+          - a1-12
+          - a1-6
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: ops
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OCI_USER: ${{ secrets.OCI_USER }}
+      OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+      OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+      OCI_REGION: ${{ secrets.OCI_REGION }}
+      OCI_KEY: ${{ secrets.OCI_KEY }}
+      OCI_VCN: ${{ secrets.OCI_VCN }}
+      OCI_SUBNET_NAME: ${{ secrets.OCI_SUBNET_NAME }}
+      OCI_AD: ${{ secrets.OCI_AD }}
+      OCI_SSH_PUBLIC_KEY: ${{ secrets.OCI_SSH_PUBLIC_KEY }}
+      TARGET: ${{ inputs.target || secrets.HUNTER_TARGET || 'micro' }}
+      NOTIFY_WEBHOOK: ${{ secrets.NOTIFY_WEBHOOK }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: deps
+        run: python -m pip install --quiet --disable-pip-version-check oci
+      - name: run
+        id: run
+        run: python hunter.py
+      - name: stop
+        if: steps.run.outputs.done == 'true'
+        run: gh workflow disable -R "$GITHUB_REPOSITORY" ops.yml
